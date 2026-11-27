@@ -1,0 +1,9 @@
+services:
+  bicho:
+    build: .
+    network_mode: host          # imprescindible para ver los dispositivos de tu LAN (solo Linux)
+    restart: unless-stopped
+    volumes:
+      - ./data:/data            # pon aquí tu bicho.toml; con server.data_dir = "/data"
+    environment:
+      - ROUTER_PASSWORD

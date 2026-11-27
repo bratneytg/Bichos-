@@ -1,0 +1,63 @@
+# Configuración de Bicho. Copia con `bicho init` y edita lo que necesites.
+# Los secretos pueden ir como ${VARIABLE_DE_ENTORNO} para no guardarlos aquí.
+
+[server]
+host = "0.0.0.0"        # "127.0.0.1" si solo quieres usarlo desde este equipo
+port = 8787
+data_dir = "data"       # base de datos y tokens (se crean solos)
+# tls_cert = "cert.pem" # opcional: HTTPS/WSS (recomendado si no es una red de confianza)
+# tls_key  = "key.pem"
+
+[plugins]
+enabled = ["discovery", "presence", "health", "wol", "notify", "router", "agents", "scheduler"]
+
+[discovery]
+interval = 60           # segundos entre barridos
+offline_after = 240     # segundos sin verlo -> offline (los móviles duermen: no lo bajes mucho)
+# subnet = "192.168.178.0/24"   # "auto" detecta la red del equipo
+simulate = false        # true = red ficticia para probar el dashboard sin hardware
+
+[router]
+kind = "none"           # fritzbox | mock | none
+# --- Fritz!Box (TR-064) ---
+# kind = "fritzbox"
+# host = "fritz.box"
+# user = "bicho"
+# password = "${ROUTER_PASSWORD}"
+# networks = { main = [1, 2], guest = [3] }   # ids WLANConfiguration según tu modelo
+
+# Quién está en casa (nombres, IPs o MACs de los dispositivos de cada persona)
+# [presence.people]
+# Ana = ["pixel-9"]
+
+# Canales extra de notificación (los agentes conectados siempre reciben el aviso)
+# [notify.ntfy]
+# url = "https://ntfy.sh"
+# topic = "cambia-este-secreto"
+# [notify.telegram]
+# token = "${TELEGRAM_TOKEN}"
+# chat_id = "123456"
+
+# ---------------------------------------------------------------- automatizaciones
+# Reglas incluidas por defecto (builtin_rules = true): aviso de dispositivo
+# desconocido, caída y recuperación de Internet.
+
+[[rules]]
+name = "Wifi de invitados apagado por la noche"
+on = "time.at.23:30"
+do = [{ action = "wifi.disable", network = "guest" }]
+
+[[rules]]
+name = "Wifi de invitados encendido por la mañana"
+on = "time.at.08:00"
+do = [{ action = "wifi.enable", network = "guest" }]
+
+[[rules]]
+name = "Bienvenida"
+on = "person.arrived"
+do = [{ action = "agent.notify", title = "Bienvenido/a", message = "{data.person} ha llegado a casa" }]
+
+[[rules]]
+name = "Casa vacía: avisar"
+on = "home.empty"
+do = [{ action = "notify.send", title = "Casa vacía", message = "No queda nadie en casa" }]

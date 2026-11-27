@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bicho</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>🐞 Bicho</h1>
+    <span id="net" class="pill">…</span>
+    <span id="counts" class="muted"></span>
+    <span class="spacer"></span>
+    <button id="scan" title="Escanear la red ahora">Escanear</button>
+    <button id="logout" class="ghost">Salir</button>
+  </header>
+
+  <dialog id="login">
+    <form method="dialog" id="loginForm">
+      <h2>Token de administración</h2>
+      <p class="muted">Aparece en el arranque de Bicho o con el comando <code>bicho token</code>.</p>
+      <input id="tokenInput" type="password" autocomplete="off" placeholder="token" required>
+      <p id="loginError" class="error"></p>
+      <button type="submit">Entrar</button>
+    </form>
+  </dialog>
+
+  <main>
+    <section class="card" id="wifiCard">
+      <h2>Wifi</h2>
+      <div id="wifi" class="muted">Cargando…</div>
+    </section>
+
+    <section class="card wide">
+      <h2>Dispositivos</h2>
+      <table>
+        <thead><tr><th></th><th>Nombre</th><th>IP</th><th>Tipo / fabricante</th><th>Persona</th><th>Confianza</th><th></th></tr></thead>
+        <tbody id="devices"></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Mensajes</h2>
+      <form id="msgForm">
+        <select id="msgTo"><option value="">Todos los agentes</option></select>
+        <input id="msgText" placeholder="Escribe un mensaje…" maxlength="500" required>
+        <button type="submit">Enviar</button>
+      </form>
+      <div id="agents" class="muted"></div>
+    </section>
+
+    <section class="card wide">
+      <h2>Actividad en vivo</h2>
+      <ul id="events"></ul>
+    </section>
+  </main>
+  <div id="toast" role="status"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
