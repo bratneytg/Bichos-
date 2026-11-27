@@ -15,7 +15,18 @@ Servicio doméstico que vive en tu wifi y te da **control, comunicación e inter
 | **Control** | Wake-on-LAN, notificaciones (agentes, ntfy, Telegram, webhook). |
 | **Automatización** | Reglas "cuando X, si Y, haz Z" en TOML, sin `eval`. Ej.: apagar el wifi de invitados a las 23:30. |
 
-## Arranque rápido
+## Desplegarlo en tu servidor
+
+En un Ubuntu/Debian de tu red (el sitio donde Bicho puede ver tu wifi):
+
+```bash
+git clone https://github.com/bratneytg/Bichos-.git && cd Bichos-
+sudo ./deploy/install.sh
+```
+
+Instala un servicio systemd que arranca con el servidor y muestra los tokens. El dashboard es una **app web instalable** (PWA) en el móvil: solo falta HTTPS local con `sudo ./deploy/make-cert.sh`. Guía completa en [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
+## Arranque rápido (en tu PC, para probar)
 
 ```bash
 pip install -e .            # Python 3.11+  (solo depende de aiohttp)
@@ -98,11 +109,12 @@ Controla tu red, así que el diseño parte de ahí:
 * Los móviles duermen: con `offline_after` bajo pueden aparecer como desconectados; el agente instalado en ellos mejora mucho la presencia.
 * La lista de fabricantes incluida es mínima; `bicho oui-update` descarga la oficial.
 * Las notificaciones nativas del agente (Windows, macOS, Linux, Termux) no se han probado en ningún sistema real; lo verificado es la recepción y el aviso por consola.
-* El dashboard no se ha probado en un navegador real (solo sintaxis y la API que consume).
+* El dashboard y la instalación como app no se han probado en un navegador ni en un móvil reales (sí la sintaxis del JS, los archivos PWA que sirve la API y el HTTPS con la CA local).
+* El instalador se probó en un Linux de pruebas con `apt`/`systemctl` simulados, no en Ubuntu 26.04.
 
 ## Desarrollo
 
 ```bash
 pip install -e ".[dev]" && pytest
 ```
-Protocolo de agentes: `docs/PROTOCOL.md`. Cómo escribir un plugin: `docs/PLUGINS.md`.
+Protocolo de agentes: `docs/PROTOCOL.md`. Cómo escribir un plugin: `docs/PLUGINS.md`. Despliegue: `docs/DEPLOY.md`. Los iconos de la app se regeneran con `python tools/make_icons.py`.

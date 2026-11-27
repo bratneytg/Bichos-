@@ -1,0 +1,42 @@
+# Configuración de Bicho en el servidor (/etc/bicho/bicho.toml).
+# Tras editarla:  sudo systemctl restart bicho
+# Referencia completa de opciones y reglas: src/bicho/bicho.example.toml y docs/PLUGINS.md
+
+[server]
+host = "0.0.0.0"
+port = 8787
+data_dir = "/var/lib/bicho"
+# HTTPS (necesario para instalar la app en el móvil y para avisos del navegador):
+# genera los certificados con `sudo ./deploy/make-cert.sh` y descomenta estas dos líneas
+# tls_cert = "/etc/bicho/tls/server.crt"
+# tls_key  = "/etc/bicho/tls/server.key"
+
+[discovery]
+interval = 60
+offline_after = 240
+
+[router]
+kind = "none"           # cambia a "fritzbox" para controlar el wifi
+# kind = "fritzbox"
+# host = "fritz.box"
+# user = "bicho"
+# password = "${ROUTER_PASSWORD}"      # define ROUTER_PASSWORD en /etc/bicho/bicho.env
+# networks = { main = [1, 2], guest = [3] }
+
+# [presence.people]
+# Ana = ["pixel-9"]
+
+# [notify.ntfy]            # avisos al móvil aunque no tengas la app abierta
+# url = "https://ntfy.sh"
+# topic = "cambia-este-secreto"
+
+# Ejemplos de automatización (requieren router configurado):
+# [[rules]]
+# name = "Wifi de invitados apagado por la noche"
+# on = "time.at.23:30"
+# do = [{ action = "wifi.disable", network = "guest" }]
+#
+# [[rules]]
+# name = "Wifi de invitados encendido por la mañana"
+# on = "time.at.08:00"
+# do = [{ action = "wifi.enable", network = "guest" }]

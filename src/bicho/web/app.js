@@ -140,8 +140,23 @@ function addEvent(ev) {
   while ($("#events").children.length > 150) $("#events").lastChild.remove();
 }
 
+// ---------------------------------------------------------------- avisos del navegador (solo con HTTPS)
+const canNotify = "Notification" in window && window.isSecureContext;
+function refreshNotifButton() {
+  const b = $("#notif");
+  b.hidden = !canNotify || Notification.permission === "granted" || Notification.permission === "denied";
+}
+$("#notif").addEventListener("click", async () => { await Notification.requestPermission(); refreshNotifButton(); });
+function browserNotify(title, body) {
+  if (canNotify && Notification.permission === "granted" && document.hidden) new Notification(title, { body, icon: "/static/icon-192.png" });
+}
+const ALERTS = { "device.new": "Dispositivo nuevo", "net.down": "Internet caído", "net.up": "Internet restablecido", "person.arrived": "Alguien llegó", "person.left": "Alguien salió" };
+
 function onEvent(ev) {
   addEvent(ev);
+  if (ALERTS[ev.topic] && !(ev.topic === "device.new" && ev.data.baseline)) {
+    browserNotify(ALERTS[ev.topic], ev.data.display_name || ev.data.person || ev.data.reason || "");
+  }
   if (ev.topic === "net.health") {
     const ok = ev.data.internet;
     const el = $("#net");
@@ -174,4 +189,9 @@ async function start() {
     connect();
   } catch (e) { /* api() ya muestra el login si el token es incorrecto */ }
 }
+refreshNotifButton();
 start();
+
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register("/sw.js").catch(() => { /* sin HTTPS no hay service worker: la web sigue funcionando */ });
+}

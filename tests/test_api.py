@@ -138,3 +138,25 @@ async def test_post_message_endpoint(client, bicho):
     assert (await ws.receive_json())["from"] == "dashboard"
     assert (await client.post("/api/messages", json={}, headers=auth(bicho))).status == 400
     await ws.close()
+
+
+async def test_pwa_files_are_public_and_valid(client):
+    import json
+
+    m = await client.get("/manifest.webmanifest")
+    assert m.status == 200 and "manifest+json" in m.headers["Content-Type"]
+    manifest = json.loads(await m.text())
+    assert manifest["display"] == "standalone" and {i["sizes"] for i in manifest["icons"]} == {"192x192", "512x512"}
+    for icon in manifest["icons"]:
+        png = await (await client.get(icon["src"])).read()
+        assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    sw = await client.get("/sw.js")
+    assert sw.status == 200 and sw.headers["Service-Worker-Allowed"] == "/" and "javascript" in sw.headers["Content-Type"]
+
+
+def test_service_worker_never_caches_private_paths():
+    from pathlib import Path
+
+    sw = (Path(__file__).parent.parent / "src/bicho/web/sw.js").read_text(encoding="utf-8")
+    shell = sw.split("const SHELL = [")[1].split("]")[0]
+    assert "/api" not in shell and "/ws" not in shell and "/agent" not in shell

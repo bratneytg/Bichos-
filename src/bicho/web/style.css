@@ -46,3 +46,17 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 dialog input { width: 100%; margin: 8px 0; }
 #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--card); border: 1px solid var(--line); padding: 8px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
 #toast.show { opacity: 1; }
+
+body { padding-bottom: env(safe-area-inset-bottom); }
+header { padding-top: calc(12px + env(safe-area-inset-top)); }
+@media (max-width: 700px) {
+  main { padding: 10px; gap: 10px; grid-template-columns: 1fr; }
+  header { padding-left: 12px; padding-right: 12px; }
+  th:nth-child(4), td:nth-child(4), th:nth-child(5), td:nth-child(5) { display: none; }  /* tipo y persona */
+  td:last-child { white-space: normal; }
+  button { padding: 9px 14px; }          /* objetivos táctiles más grandes */
+  button.small { padding: 7px 10px; margin: 2px 4px 2px 0; }
+  .switch { width: 48px; height: 26px; }
+  .switch::after { width: 20px; height: 20px; }
+  .switch.on::after { left: 25px; }
+}

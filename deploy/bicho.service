@@ -1,0 +1,30 @@
+[Unit]
+Description=Bicho - control y comunicación de la red doméstica
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bicho
+Group=bicho
+WorkingDirectory=/var/lib/bicho
+# Secretos (p. ej. ROUTER_PASSWORD=...) en /etc/bicho/bicho.env; el "-" permite que no exista
+EnvironmentFile=-/etc/bicho/bicho.env
+ExecStart=/opt/bicho/venv/bin/bicho -c /etc/bicho/bicho.toml
+Restart=on-failure
+RestartSec=5
+
+# Endurecimiento: Bicho solo escribe en /var/lib/bicho
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/bicho
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# No se activa NoNewPrivileges a propósito: `ping` (salud de la conexión) puede depender de capacidades de fichero.
+
+[Install]
+WantedBy=multi-user.target

@@ -82,6 +82,12 @@ def create_api(app: "Bicho") -> web.Application:
     async def index(_):
         return web.FileResponse(WEB_DIR / "index.html")
 
+    async def service_worker(_):
+        return web.FileResponse(WEB_DIR / "sw.js", headers={"Content-Type": "text/javascript", "Service-Worker-Allowed": "/"})
+
+    async def manifest(_):
+        return web.FileResponse(WEB_DIR / "manifest.webmanifest", headers={"Content-Type": "application/manifest+json"})
+
     async def status(_):
         return web.json_response(app.status())
 
@@ -182,6 +188,8 @@ def create_api(app: "Bicho") -> web.Application:
     api = web.Application(middlewares=[guard], client_max_size=64 * 1024)
     api.add_routes([
         web.get("/", index),
+        web.get("/sw.js", service_worker),
+        web.get("/manifest.webmanifest", manifest),
         web.get("/api/status", status),
         web.get("/api/devices", devices),
         web.patch("/api/devices/{ref}", device_patch),
