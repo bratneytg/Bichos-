@@ -30,7 +30,11 @@ async function api(path, opts = {}) {
 
 const act = (name, params = {}) => api("/api/actions/" + encodeURIComponent(name), { method: "POST", body: JSON.stringify(params) });
 async function run(name, params, okMsg) {
-  try { await act(name, params); toast(okMsg || "Hecho"); } catch (e) { toast("Error: " + e.message); }
+  try { await act(name, params); toast(okMsg || "Hecho"); } catch (e) {
+    toast(e.message.startsWith("acción desconocida")
+      ? "Esa función necesita tener el router configurado ([router] en /etc/bicho/bicho.toml)"
+      : "Error: " + e.message);
+  }
 }
 
 // ---------------------------------------------------------------- login
@@ -58,6 +62,7 @@ const KIND_NAME = {
   tv: "televisor", chromecast: "Chromecast", airplay: "dispositivo AirPlay", camera: "cámara", raspberry: "Raspberry Pi",
   iot: "dispositivo IoT", homekit: "accesorio HomeKit", speaker: "altavoz", console: "consola",
 };
+let routerOn = false; // ¿hay un router configurado? (sin él no existen Cortar Internet ni el control del wifi)
 let me = null; // MAC del dispositivo desde el que estás viendo el dashboard
 
 function renderDevices() {
@@ -74,7 +79,7 @@ function renderDevices() {
         <button class="small ghost" data-op="trust" data-mac="${esc(d.mac)}">${d.trusted ? "Quitar confianza" : "Confiar"}</button>
         <button class="small ghost" data-op="rename" data-mac="${esc(d.mac)}">Renombrar</button>
         ${d.online ? "" : `<button class="small" data-op="wake" data-mac="${esc(d.mac)}">Encender</button>`}
-        ${d.online && d.ip ? `<button class="small danger" data-op="block" data-mac="${esc(d.mac)}">Cortar Internet</button>` : ""}
+        ${routerOn && d.online && d.ip ? `<button class="small danger" data-op="block" data-mac="${esc(d.mac)}">Cortar Internet</button>` : ""}
       </td>
     </tr>`).join("") || '<tr><td colspan="7" class="muted">Sin dispositivos todavía: el primer barrido tarda unos segundos.</td></tr>';
   const on = devices.filter((d) => d.online).length;
@@ -232,7 +237,8 @@ function connect() {
 async function start() {
   if (!token) return showLogin();
   try {
-    await api("/api/status");
+    const st = await api("/api/status");
+    routerOn = !!(st.plugin_info && st.plugin_info.router && st.plugin_info.router.kind !== "none");
     if ($("#login").open) $("#login").close();
     await loadWhoami();
     await Promise.all([loadDevices(), loadWifi(), loadAgents()]);
