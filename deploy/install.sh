@@ -42,6 +42,10 @@ if [[ ! -f "$CONF/bicho.env" ]]; then
   chown root:"$SVC_USER" "$CONF/bicho.env"; chmod 640 "$CONF/bicho.env"
 fi
 
+echo "==> Lista oficial de fabricantes (para reconocer la marca de cada dispositivo)"
+runuser -u "$SVC_USER" -- "$APP/venv/bin/bicho" -c "$CONF/bicho.toml" oui-update 2>&1 | sed 's/^/    /' \
+  || echo "    no se pudo descargar ahora; se puede reintentar luego con: sudo -u $SVC_USER $APP/venv/bin/bicho -c $CONF/bicho.toml oui-update"
+
 PORT="$(sed -nE 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' "$CONF/bicho.toml" | head -1)"
 PORT="${PORT:-8787}"
 if ss -ltn "sport = :$PORT" 2>/dev/null | grep -q LISTEN && ! systemctl is-active --quiet bicho; then

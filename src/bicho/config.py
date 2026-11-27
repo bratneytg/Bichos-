@@ -20,6 +20,7 @@ DEFAULTS: dict[str, Any] = {
         "subnet": "auto",
         "gateway": "auto",
         "ssdp": True,
+        "mdns": True,
         "probe_ports": True,
         "allow_large": False,
         "simulate": False,

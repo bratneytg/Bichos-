@@ -60,3 +60,11 @@ header { padding-top: calc(12px + env(safe-area-inset-top)); }
   .switch::after { width: 20px; height: 20px; }
   .switch.on::after { left: 25px; }
 }
+
+tr.me td { background: rgba(90,162,255,.08); }
+.tag.you { color: var(--accent); border-color: var(--accent); }
+#detail { max-width: 560px; width: calc(100% - 24px); max-height: 85vh; overflow-y: auto; }
+#detail h2 { text-transform: none; letter-spacing: 0; font-size: 18px; color: var(--text); }
+#detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 12px; }
+#detail dt { color: var(--muted); }
+#detail dd { margin: 0; word-break: break-word; }

@@ -2,6 +2,7 @@
 
   GET  /                      dashboard (sin token; pide el token de admin al abrirlo)
   GET  /api/status            estado general
+  GET  /api/whoami            qué dispositivo de la red eres tú (por tu IP)
   GET  /api/devices           dispositivos          PATCH/DELETE /api/devices/{id}
   GET  /api/events?limit&like historial de eventos
   GET  /api/actions           catálogo de acciones  POST /api/actions/{name}  (JSON con parámetros)
@@ -90,6 +91,12 @@ def create_api(app: "Bicho") -> web.Application:
 
     async def status(_):
         return web.json_response(app.status())
+
+    async def whoami(request):
+        """¿Qué dispositivo de la red está usando el dashboard ahora mismo? (por la IP de la conexión)"""
+        ip = request.remote or ""
+        dev = app.registry.by_ip(ip)
+        return web.json_response({"ip": ip, "mac": dev.mac if dev else None})
 
     async def devices(_):
         return web.json_response([device_json(d) for d in app.registry.list()])
@@ -191,6 +198,7 @@ def create_api(app: "Bicho") -> web.Application:
         web.get("/sw.js", service_worker),
         web.get("/manifest.webmanifest", manifest),
         web.get("/api/status", status),
+        web.get("/api/whoami", whoami),
         web.get("/api/devices", devices),
         web.patch("/api/devices/{ref}", device_patch),
         web.delete("/api/devices/{ref}", device_delete),

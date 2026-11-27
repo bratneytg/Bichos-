@@ -6,7 +6,7 @@ Servicio doméstico que vive en tu wifi y te da **control, comunicación e inter
 
 | Área | Funciones |
 |---|---|
-| **Descubrimiento** | Detecta todos los dispositivos de la red (ARP + SSDP + DNS + puertos), sin depender de que respondan a ping. Identifica tipo (cámara, impresora, iPhone, Chromecast...), fabricante y MACs privadas de móviles. |
+| **Descubrimiento** | Detecta todos los dispositivos de la red (ARP + mDNS/Bonjour + UPnP + DNS + puertos), sin depender de que respondan a ping. Para cada uno reúne nombre, modelo, fabricante, servicios y un tipo estimado (cámara, impresora, TV, iPhone...), y marca cuál eres tú. Ver [`docs/IDENTIFICAR.md`](docs/IDENTIFICAR.md). |
 | **Seguridad** | Primer escaneo = línea base de confianza. Cualquier dispositivo nuevo y desconocido dispara un aviso. Cortar el acceso a Internet de un dispositivo con un clic. |
 | **Wifi / router** | Encender y apagar redes (2.4/5 GHz, invitados), listar clientes, reiniciar. Adaptador **Fritz!Box (TR-064)** incluido; adaptadores intercambiables para otros routers. |
 | **Comunicación** | Los **agentes** (`bicho-agent`) se instalan en PCs/móviles: reciben notificaciones y mensajes del hub, se hablan entre sí, envían telemetría y ejecutan *solo* comandos que tú permitas. |
@@ -107,7 +107,8 @@ Controla tu red, así que el diseño parte de ahí:
 * El adaptador **Fritz!Box está probado contra un servidor TR-064 simulado, no contra una Fritz!Box real**. Los ids de redes y el bloqueo por IP pueden variar por modelo/firmware.
 * La detección por ARP solo ve la **subred del equipo** donde corre Bicho (típicamente /24) y no ve su propia máquina. En Docker solo funciona con `network_mode: host` en Linux; en Windows/macOS ejecútalo directamente.
 * Los móviles duermen: con `offline_after` bajo pueden aparecer como desconectados; el agente instalado en ellos mejora mucho la presencia.
-* La lista de fabricantes incluida es mínima; `bicho oui-update` descarga la oficial.
+* La lista de fabricantes incluida es mínima; el instalador y `bicho oui-update` descargan la oficial (esa descarga no se ha podido probar desde el entorno de desarrollo).
+* La identificación por mDNS y UPnP se probó con paquetes fabricados y una red simulada, no con aparatos reales; el tipo mostrado es una estimación y los nombres que anuncian los dispositivos no están verificados.
 * Las notificaciones nativas del agente (Windows, macOS, Linux, Termux) no se han probado en ningún sistema real; lo verificado es la recepción y el aviso por consola.
 * El dashboard y la instalación como app no se han probado en un navegador ni en un móvil reales (sí la sintaxis del JS, los archivos PWA que sirve la API y el HTTPS con la CA local).
 * El instalador se probó en un Linux de pruebas con `apt`/`systemctl` simulados, no en Ubuntu 26.04.
@@ -117,4 +118,4 @@ Controla tu red, así que el diseño parte de ahí:
 ```bash
 pip install -e ".[dev]" && pytest
 ```
-Protocolo de agentes: `docs/PROTOCOL.md`. Cómo escribir un plugin: `docs/PLUGINS.md`. Despliegue: `docs/DEPLOY.md`. Los iconos de la app se regeneran con `python tools/make_icons.py`.
+Protocolo de agentes: `docs/PROTOCOL.md`. Cómo escribir un plugin: `docs/PLUGINS.md`. Despliegue: `docs/DEPLOY.md`. Reconocer dispositivos: `docs/IDENTIFICAR.md`. Los iconos de la app se regeneran con `python tools/make_icons.py`.

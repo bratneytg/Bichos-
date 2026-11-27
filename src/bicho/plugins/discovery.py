@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import re
 import time
 from typing import Any
 
@@ -20,17 +21,50 @@ PROBE_PORTS = [22, 80, 443, 445, 554, 631, 1883, 3389, 8008, 9100, 62078]
 NAME_RETRY = 3600  # no reintentar DNS inverso fallido durante 1 h
 
 
-def guess_kind(ports: list[int], vendor: str = "", ssdp: str = "") -> str:
+# Pistas por nombre de equipo (DHCP/mDNS). Son estimaciones: el tipo se muestra como "estimado".
+HINT_EXACT = {"tv": "tv", "pc": "pc", "esp": "iot", "ps4": "console", "ps5": "console", "xbox": "console"}
+HINT_PREFIX = {
+    "iphone": "ios", "ipad": "ios", "android": "phone", "pixel": "phone", "galaxy": "phone", "oneplus": "phone",
+    "redmi": "phone", "xiaomi": "phone", "huawei": "phone", "macbook": "mac", "imac": "mac", "desktop": "pc",
+    "laptop": "pc", "chromecast": "chromecast", "roku": "tv", "firetv": "tv", "echo": "speaker", "alexa": "speaker",
+    "sonos": "speaker", "printer": "printer", "raspberry": "raspberry", "esp32": "iot", "esp8266": "iot",
+}
+
+
+def _kind_from_name(name: str) -> str:
+    for token in re.split(r"[^a-z0-9]+", name.lower()):
+        if token in HINT_EXACT:
+            return HINT_EXACT[token]
+        for prefix, kind in HINT_PREFIX.items():
+            if token.startswith(prefix):
+                return kind
+    return ""
+
+
+def guess_kind(ports=(), vendor: str = "", ssdp: str = "", services=(), name: str = "", model: str = "") -> str:
+    """Tipo estimado a partir de puertos abiertos, servicios mDNS, nombre y modelo."""
     p = set(ports)
+    svc = {s.split(".")[0] for s in services}
     if 554 in p:
         return "camera"
-    if p & {9100, 631}:
+    if p & {9100, 631} or svc & {"_ipp", "_printer"}:
         return "printer"
+    if "_googlecast" in svc:
+        return "tv" if "tv" in model.lower() else "chromecast"
     if 62078 in p:
         return "ios"
     if p & {8008, 8009}:
         return "chromecast"
-    if p & {3389, 445}:
+    by_name = _kind_from_name(name)
+    if by_name:
+        return by_name
+    if "_hap" in svc:
+        return "homekit"
+    if svc & {"_airplay", "_raop"}:
+        return "airplay"
+    if "_workstation" in svc:
+        return "linux"
+    if "_smb" in svc or p & {3389, 445}:
         return "pc"
     if 1883 in p:
         return "iot"
@@ -75,7 +109,17 @@ class SimulatedProbe:
         return found
 
     async def ssdp(self) -> dict[str, dict[str, str]]:
-        return {"192.168.50.40": {"server": "Linux/4.9 UPnP/1.0 SmartTV/1.0"}}
+        return {"192.168.50.40": {"server": "Linux/4.9 UPnP/1.0 SmartTV/1.0", "location": "http://192.168.50.40:8008/desc.xml"}}
+
+    async def mdns(self) -> dict:
+        return {
+            "192.168.50.40": {"hostname": "Chromecast-1234", "instance": "Salón TV", "services": ["_googlecast._tcp"],
+                              "txt": {"md": "Chromecast with Google TV", "fn": "Salón TV"}},
+            "192.168.50.31": {"hostname": "Pixel-9", "instance": "", "services": [], "txt": {}},
+        }
+
+    async def upnp(self, ip: str, location: str) -> dict[str, str]:
+        return {"name": "Salón TV", "manufacturer": "Acme Electronics", "model": "SmartTV 55"} if ip.endswith(".40") else {}
 
     async def reverse(self, ip: str) -> str | None:
         return (self.DEVICES.get(ip) or (None, None))[1] or None
@@ -94,6 +138,7 @@ class Discovery(Plugin):
         self._lock = asyncio.Lock()
         self._no_name: dict[str, float] = {}
         self._probed: set[str] = set()
+        self._described: set[str] = set()
         self.app.actions.register("discovery.scan", self.scan_now, "Escanea la red ahora mismo", self.name)
         self._task = asyncio.create_task(self._loop())
 
@@ -134,13 +179,10 @@ class Discovery(Plugin):
                 self.app.services["broadcast"] = str(net.broadcast_address)
                 found = await self.probe.scan(net)
                 ssdp = await self.probe.ssdp() if self.cfg.get("ssdp", True) else {}
+                mdns = await self.probe.mdns() if self.cfg.get("mdns", True) else {}
                 for ip, mac in found.items():
-                    info = ssdp.get(ip, {})
-                    reg.observe(
-                        mac, ip=ip, source="arp", kind="router" if ip == gateway else None,
-                        meta={"ssdp": info["server"]} if info.get("server") else None,
-                    )
-                await self._enrich(found)
+                    self._observe(mac, ip, gateway, ssdp.get(ip, {}), mdns.get(ip, {}))
+                await self._enrich(found, ssdp)
                 reg.expire(float(self.cfg.get("offline_after", 240)))
             finally:
                 reg.quiet = False
@@ -152,8 +194,31 @@ class Discovery(Plugin):
             }
             self.app.bus.publish("discovery.sweep", self.last_sweep)
 
-    async def _enrich(self, found: dict[str, str]) -> None:
-        """Nombre por DNS inverso y tipo por puertos abiertos (acotado por barrido)."""
+    def _observe(self, mac: str, ip: str, gateway: str, ssdp: dict, mdns: dict) -> None:
+        """Registra el dispositivo con lo que cuenta de sí mismo (SSDP, mDNS)."""
+        reg = self.app.registry
+        meta: dict = {}
+        if ssdp.get("server"):
+            meta["ssdp"] = ssdp["server"]
+        if mdns:
+            txt = mdns.get("txt", {})
+            meta["services"] = mdns.get("services", [])
+            model = txt.get("md") or txt.get("model") or txt.get("am") or txt.get("product") or ""
+            if model:
+                meta["model"] = model
+            friendly = txt.get("fn") or mdns.get("instance") or ""
+            if friendly:
+                meta["friendly"] = friendly
+        known = reg.devices.get(mac)
+        # el nombre mDNS solo se usa si no hay otro: así no "baila" entre fuentes que no coinciden
+        hostname = mdns.get("hostname") if mdns and not (known and known.hostname) else None
+        dev = reg.observe(mac, ip=ip, hostname=hostname or None, source="arp",
+                          kind="router" if ip == gateway else None, meta=meta or None)
+        if dev and mdns and "mdns" not in dev.sources:
+            dev.sources.append("mdns")
+
+    async def _enrich(self, found: dict[str, str], ssdp: dict) -> None:
+        """Nombre por DNS inverso, ficha UPnP, puertos abiertos y tipo estimado (acotado por barrido)."""
         reg, now = self.app.registry, time.time()
         sem = asyncio.Semaphore(8)
 
@@ -168,12 +233,27 @@ class Discovery(Plugin):
                         reg.observe(mac, ip=ip, hostname=name, source="dns")
                     else:
                         self._no_name[mac] = now
+                location = ssdp.get(ip, {}).get("location")
+                if location and mac not in self._described:
+                    self._described.add(mac)
+                    info = await self.probe.upnp(ip, location)
+                    if info:
+                        meta: dict = {"upnp": info}
+                        if info.get("name") and not dev.meta.get("friendly"):
+                            meta["friendly"] = info["name"]
+                        reg.observe(mac, ip=ip, vendor=None if dev.vendor else info.get("manufacturer"),
+                                    source="upnp", meta=meta)
                 if not dev.kind and mac not in self._probed and self.cfg.get("probe_ports", True):
                     self._probed.add(mac)
                     ports = await self.probe.ports(ip, PROBE_PORTS)
-                    kind = guess_kind(ports, dev.vendor, dev.meta.get("ssdp", ""))
+                    reg.observe(mac, ip=ip, meta={"ports": ports})
+                if not dev.kind:
+                    kind = guess_kind(
+                        dev.meta.get("ports", []), dev.vendor, dev.meta.get("ssdp", ""), dev.meta.get("services", []),
+                        f"{dev.name} {dev.hostname} {dev.meta.get('friendly', '')}", dev.meta.get("model", ""),
+                    )
                     if kind:
-                        reg.observe(mac, ip=ip, kind=kind, source="ports", meta={"ports": ports})
+                        reg.observe(mac, ip=ip, kind=kind)
 
         await asyncio.gather(*(one(ip, mac) for ip, mac in found.items()))
 

@@ -44,10 +44,13 @@ async def _oui_update(cfg: dict) -> None:
 
     dest = Path(cfg["server"]["data_dir"]) / "oui.csv"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as s:
-        async with s.get("https://standards-oui.ieee.org/oui/oui.csv") as r:
-            r.raise_for_status()
-            dest.write_bytes(await r.read())
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60), headers={"User-Agent": f"bicho/{__version__}"}) as s:
+            async with s.get("https://standards-oui.ieee.org/oui/oui.csv") as r:
+                r.raise_for_status()
+                dest.write_bytes(await r.read())
+    except (aiohttp.ClientError, OSError) as exc:
+        raise RuntimeError(f"no se pudo descargar la lista de fabricantes: {exc}") from None
     print(f"Guardado {dest} ({oui.load_file(dest)} fabricantes)")
 
 

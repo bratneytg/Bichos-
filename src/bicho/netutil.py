@@ -206,6 +206,44 @@ async def ssdp_search(wait: float = 2.0) -> dict[str, dict[str, str]]:
         transport.close()
 
 
+async def upnp_description(location: str, expect_ip: str, timeout: float = 2.0) -> dict[str, str]:
+    """Nombre, fabricante y modelo que un dispositivo UPnP publica en su descripción XML.
+
+    La URL la anuncia el propio dispositivo, así que se restringe: solo http, solo hacia
+    la IP que respondió (nada de redirecciones a otros sitios), máx. 64 KB y sin DTD/entidades XML.
+    """
+    import xml.etree.ElementTree as ET
+    from urllib.parse import urlparse
+
+    import aiohttp
+
+    url = urlparse(location)
+    if url.scheme != "http" or url.hostname != expect_ip:
+        return {}
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout)) as session:
+            async with session.get(location, allow_redirects=False) as resp:
+                if resp.status != 200:
+                    return {}
+                raw = await resp.content.read(65536)
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
+        return {}
+    upper = raw.upper()
+    if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
+        return {}
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        return {}
+    wanted = {"friendlyName": "name", "manufacturer": "manufacturer", "modelName": "model"}
+    found: dict[str, str] = {}
+    for el in root.iter():
+        key = wanted.get(el.tag.rsplit("}", 1)[-1])
+        if key and key not in found and el.text and el.text.strip():
+            found[key] = el.text.strip()[:80]
+    return found
+
+
 class NetProbe:
     """Acceso real a la red. Los tests y el modo simulación sustituyen esta clase."""
 
@@ -231,3 +269,11 @@ class NetProbe:
     ssdp = staticmethod(ssdp_search)
     reverse = staticmethod(reverse_dns)
     ports = staticmethod(tcp_open)
+
+    async def mdns(self) -> dict:
+        from .mdns import browse
+
+        return await browse()
+
+    async def upnp(self, ip: str, location: str) -> dict[str, str]:
+        return await upnp_description(location, ip)

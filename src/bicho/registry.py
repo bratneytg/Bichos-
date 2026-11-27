@@ -36,7 +36,8 @@ class Device:
 
     @property
     def display_name(self) -> str:
-        return self.name or self.hostname or (f"{self.vendor} {self.mac[-5:]}" if self.vendor else self.mac)
+        friendly = self.meta.get("friendly") if isinstance(self.meta.get("friendly"), str) else ""
+        return self.name or friendly or self.hostname or (f"{self.vendor} {self.mac[-5:]}" if self.vendor else self.mac)
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
