@@ -50,11 +50,11 @@ $("#logout").addEventListener("click", () => {
 
 // ---------------------------------------------------------------- render
 const KIND_ICON = {
-  router: "📡", phone: "📱", ios: "📱", pc: "💻", mac: "💻", linux: "🖥️", printer: "🖨️", tv: "📺", chromecast: "📺",
+  router: "📡", phone: "📱", android: "🤖", ios: "📱", pc: "💻", mac: "💻", linux: "🖥️", printer: "🖨️", tv: "📺", chromecast: "📺",
   airplay: "📺", camera: "📷", raspberry: "🍓", iot: "💡", homekit: "🏠", speaker: "🔊", console: "🎮",
 };
 const KIND_NAME = {
-  router: "router", phone: "móvil Android", ios: "iPhone/iPad", pc: "PC", mac: "Mac", linux: "equipo Linux", printer: "impresora",
+  router: "router", phone: "móvil", android: "dispositivo Android (móvil, TV, tablet...)", ios: "iPhone/iPad", pc: "PC", mac: "Mac", linux: "equipo Linux", printer: "impresora",
   tv: "televisor", chromecast: "Chromecast", airplay: "dispositivo AirPlay", camera: "cámara", raspberry: "Raspberry Pi",
   iot: "dispositivo IoT", homekit: "accesorio HomeKit", speaker: "altavoz", console: "consola",
 };

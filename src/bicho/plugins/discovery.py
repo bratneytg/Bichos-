@@ -24,7 +24,7 @@ NAME_RETRY = 3600  # no reintentar DNS inverso fallido durante 1 h
 # Pistas por nombre de equipo (DHCP/mDNS). Son estimaciones: el tipo se muestra como "estimado".
 HINT_EXACT = {"tv": "tv", "pc": "pc", "esp": "iot", "ps4": "console", "ps5": "console", "xbox": "console"}
 HINT_PREFIX = {
-    "iphone": "ios", "ipad": "ios", "android": "phone", "pixel": "phone", "galaxy": "phone", "oneplus": "phone",
+    "iphone": "ios", "ipad": "ios", "android": "android", "pixel": "phone", "galaxy": "phone", "oneplus": "phone",
     "redmi": "phone", "xiaomi": "phone", "huawei": "phone", "macbook": "mac", "imac": "mac", "desktop": "pc",
     "laptop": "pc", "chromecast": "chromecast", "roku": "tv", "firetv": "tv", "echo": "speaker", "alexa": "speaker",
     "sonos": "speaker", "printer": "printer", "raspberry": "raspberry", "esp32": "iot", "esp8266": "iot",

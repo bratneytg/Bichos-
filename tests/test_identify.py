@@ -75,6 +75,7 @@ def test_guess_kind_from_services_name_and_model():
     assert guess_kind(name="iPhone-de-Ana") == "ios"
     assert guess_kind(name="DESKTOP-4F2KQ1") == "pc"
     assert guess_kind(name="Pixel-9") == "phone"
+    assert guess_kind(name="Android-2-fritz-box") == "android"  # "Android" también es el nombre por defecto de TVs y electrodomésticos
     assert guess_kind(name="ESP-3A4B5C") == "iot"
     assert guess_kind(name="espresso-machine") == ""  # "esp" solo cuenta como palabra exacta
     assert guess_kind(name="tvoli-nas") == ""
