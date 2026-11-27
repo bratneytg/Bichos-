@@ -42,6 +42,15 @@ if [[ ! -f "$CONF/bicho.env" ]]; then
   chown root:"$SVC_USER" "$CONF/bicho.env"; chmod 640 "$CONF/bicho.env"
 fi
 
+PORT="$(sed -nE 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' "$CONF/bicho.toml" | head -1)"
+PORT="${PORT:-8787}"
+if ss -ltn "sport = :$PORT" 2>/dev/null | grep -q LISTEN && ! systemctl is-active --quiet bicho; then
+  echo "El puerto $PORT ya lo usa otro programa de este servidor:" >&2
+  ss -ltnp "sport = :$PORT" 2>/dev/null | tail -n +2 >&2
+  echo "Cambia 'port' en $CONF/bicho.toml (por ejemplo a 8790) y vuelve a ejecutar: sudo ./deploy/install.sh" >&2
+  exit 1
+fi
+
 echo "==> Servicio systemd"
 install -m 644 "$SRC/deploy/bicho.service" /etc/systemd/system/bicho.service
 systemctl daemon-reload
@@ -58,11 +67,11 @@ IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 SCHEME=http; grep -qE '^\s*tls_cert\s*=' "$CONF/bicho.toml" && SCHEME=https
 echo
 echo "Bicho está en marcha."
-echo "  Dashboard:  $SCHEME://${IP:-IP_DEL_SERVIDOR}:8787"
+echo "  Dashboard:  $SCHEME://${IP:-IP_DEL_SERVIDOR}:$PORT"
 echo "  Tokens (guárdalos; el de admin abre el dashboard, el de agente es para bicho-agent):"
 runuser -u "$SVC_USER" -- "$APP/venv/bin/bicho" -c "$CONF/bicho.toml" token | sed 's/^/    /'
 echo
 echo "  Config:     $CONF/bicho.toml   (sudo systemctl restart bicho tras editarla)"
 echo "  Registro:   journalctl -u bicho -f"
 echo "  HTTPS/app móvil: sudo ./deploy/make-cert.sh"
-echo "  Si usas ufw: sudo ufw allow from <tu-subred, p. ej. 192.168.178.0/24> to any port 8787 proto tcp"
+echo "  Si usas ufw: sudo ufw allow from <tu-subred, p. ej. 192.168.178.0/24> to any port $PORT proto tcp"
