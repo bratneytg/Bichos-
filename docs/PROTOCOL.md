@@ -18,6 +18,9 @@ WebSocket en `ws(s)://HUB:8787/agent`. Mensajes JSON de texto (máx. 64 KB). Aut
 | `welcome` | `id`, `server` | Confirma el registro. |
 | `notify` | `title`, `message` | Mostrar una notificación. |
 | `message` | `from`, `text` | Mostrar un mensaje. |
+| `say` | `text` | Leerlo en voz alta (capacidad `say`). |
+| `ring` | `seconds` | Pitido repetido para encontrar el equipo (capacidad `ring`; máx. 60 s). |
+| `clipboard` | `text` | Copiarlo al portapapeles. Solo si el agente se arrancó con `--allow-clipboard` (capacidad `clipboard`). |
 | `command` | `id`, `name` | Ejecutar **solo** si `name` está en su lista blanca local; responder con `result`. |
 | `error` | `error` | Informativo. |
 
@@ -29,4 +32,4 @@ El hub nunca envía comandos como texto libre: `name` es una etiqueta que el due
 
 ## Acciones relacionadas
 
-`agent.list`, `agent.notify(title, message, to?)`, `agent.message(text, to?)`, `agent.command(to, name, timeout?)`.
+`agent.list`, `agent.notify(title, message, to?)`, `agent.message(text, to?)`, `agent.say(text, to?)`, `agent.ring(to?, seconds?)`, `agent.clipboard(to, text)`, `agent.command(to, name, timeout?)`. Para mensajes a personas o dispositivos usa `message.send` (ver `docs/FUNCIONES.md`): elige el canal que funcione.

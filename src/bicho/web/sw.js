@@ -2,7 +2,7 @@
 // Service worker mínimo: guarda la "cáscara" de la app para que abra al instante y
 // muestre algo si el servidor no responde. NUNCA guarda /api, /ws ni /agent
 // (datos de tu red y tokens no deben quedar en caché).
-const CACHE = "bicho-shell-v1";
+const CACHE = "bicho-shell-v2";
 const SHELL = ["/", "/static/style.css", "/static/app.js", "/static/icon-192.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
@@ -31,4 +31,13 @@ self.addEventListener("fetch", (e) => {
       })
       .catch(() => caches.match(e.request))
   );
+});
+
+// Al tocar un aviso se abre (o enfoca) Bicho
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    for (const c of list) if ("focus" in c) return c.focus();
+    return self.clients.openWindow("/");
+  }));
 });

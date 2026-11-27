@@ -7,10 +7,14 @@
   GET  /api/events?limit&like historial de eventos
   GET  /api/actions           catálogo de acciones  POST /api/actions/{name}  (JSON con parámetros)
   GET  /api/rules             reglas cargadas
-  GET  /api/agents            agentes conectados    POST /api/messages {to, text}
+  GET  /api/agents            agentes conectados
+  GET  /api/messages          historial de mensajes enviados y recibidos
+  POST /api/messages          {to, text, title?, priority?, via?}  envía un mensaje (ver plugin messaging)
+  POST /hook/{name}           dispara el evento `hook.{name}` (token `hook` en la cabecera Authorization: Bearer)
   WS   /ws                    flujo de eventos en vivo para el dashboard (1.er mensaje: auth)
   WS   /agent                 conexión de agentes (token de agente)
 Todo bajo /api y /ws exige el token de administración (cabecera Authorization: Bearer ...).
+/hook solo acepta el token `hook`, que no da acceso a nada más.
 """
 
 from __future__ import annotations
@@ -18,6 +22,8 @@ from __future__ import annotations
 import asyncio
 import hmac
 import logging
+import re
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -41,7 +47,13 @@ def _token_ok(given: str, expected: str) -> bool:
     return bool(given) and hmac.compare_digest(given.encode(), expected.encode())
 
 
+HOOK_NAME = re.compile(r"^[a-z0-9_-]{1,40}$")
+HOOK_LIMIT = 30  # disparos por minuto, entre todos
+
+
 def create_api(app: "Bicho") -> web.Application:
+    hook_times: list[float] = []
+
     @web.middleware
     async def guard(request: web.Request, handler):
         if request.path.startswith("/api/"):
@@ -77,7 +89,9 @@ def create_api(app: "Bicho") -> web.Application:
 
     def device_json(d):
         agents = app.services.get("agents")
-        return {**d.to_dict(), "agent": agents.agent_for_mac(d.mac) if agents else None}
+        msg = app.services.get("messaging")
+        return {**d.to_dict(), "agent": agents.agent_for_mac(d.mac) if agents else None,
+                "channels": msg.channels_for(d) if msg else []}
 
     # --- handlers -----------------------------------------------------------------
     async def index(_):
@@ -138,15 +152,46 @@ def create_api(app: "Bicho") -> web.Application:
     async def agents_list(_):
         return web.json_response(await app.actions.call("agent.list") if app.actions.has("agent.list") else [])
 
+    async def messages_list(request):
+        limit = int(request.query["limit"]) if request.query.get("limit", "").isdigit() else 40
+        return web.json_response(await app.store.recent_events(limit, "message.*"))
+
     async def message_send(request):
         data = await body(request)
         if not data.get("text"):
             return _err("falta 'text'", 400)
+        if app.actions.has("message.send"):
+            params = {k: data[k] for k in ("title", "priority", "via") if k in data}
+            result = await app.actions.call("message.send", to=data.get("to") or "online", text=data["text"],
+                                            sender=str(data.get("sender") or "Dashboard")[:40], **params)
+            return web.json_response(result)
         if not app.actions.has("agent.message"):
-            return _err("el plugin agents no está activo", 400)
+            return _err("ni messaging ni agents están activos", 400)
         result = await app.actions.call("agent.message", text=data["text"], to=data.get("to"), sender="dashboard")
         app.bus.publish("message.sent", {"to": data.get("to") or "todos", "text": str(data["text"])[:200]})
         return web.json_response(result)
+
+    async def hook(request):
+        """Entrada para atajos del móvil, Tasker, IFTTT, scripts...: dispara `hook.<name>` con el JSON recibido."""
+        header = request.headers.get("Authorization", "")
+        given = header[7:] if header.startswith("Bearer ") else request.headers.get("X-Bicho-Token", "")
+        if not _token_ok(given, app.tokens["hook"]):
+            await asyncio.sleep(0.3)
+            return _err("no autorizado", 401)
+        name = request.match_info["name"]
+        if not HOOK_NAME.match(name):
+            return _err("nombre no válido (a-z, 0-9, - y _, máx. 40)", 400)
+        now = time.monotonic()
+        while hook_times and now - hook_times[0] > 60:
+            hook_times.pop(0)
+        if len(hook_times) >= HOOK_LIMIT:
+            return _err("demasiados disparos por minuto", 429)
+        hook_times.append(now)
+        data = await body(request) if request.can_read_body else {}
+        flat = {str(k)[:40]: (v if isinstance(v, (int, float, bool)) or v is None else str(v)[:500])
+                for k, v in list(data.items())[:20]}
+        app.bus.publish(f"hook.{name}", {**flat, "ip": request.remote or ""})
+        return web.json_response({"ok": True, "event": f"hook.{name}"})
 
     async def ws_dashboard(request):
         ws = web.WebSocketResponse(heartbeat=30, max_msg_size=4096)
@@ -168,6 +213,7 @@ def create_api(app: "Bicho") -> web.Application:
             queue.put_nowait(ev.to_dict())
 
         unsubscribe = app.bus.subscribe("*", on_event)
+        app.screens[id(ws)] = request.remote or ""
         try:
             await ws.send_json({"type": "ready"})
 
@@ -184,6 +230,7 @@ def create_api(app: "Bicho") -> web.Application:
                 sender.cancel()
         finally:
             unsubscribe()
+            app.screens.pop(id(ws), None)
         return ws
 
     async def ws_agent(request):
@@ -207,7 +254,9 @@ def create_api(app: "Bicho") -> web.Application:
         web.post("/api/actions/{name}", action_call),
         web.get("/api/rules", rules),
         web.get("/api/agents", agents_list),
+        web.get("/api/messages", messages_list),
         web.post("/api/messages", message_send),
+        web.post("/hook/{name}", hook),
         web.get("/ws", ws_dashboard),
         web.get("/agent", ws_agent),
         web.static("/static", WEB_DIR, follow_symlinks=False),

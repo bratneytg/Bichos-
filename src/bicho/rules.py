@@ -55,6 +55,29 @@ BUILTIN_RULES: list[dict[str, Any]] = [
         ],
     },
     {
+        "name": "Aviso de puerto nuevo abierto",
+        "on": "device.ports_opened",
+        "do": [
+            {
+                "action": "notify.send",
+                "title": "Un dispositivo abrió un puerto nuevo",
+                "message": "{data.display_name} ({data.ip}) ahora acepta conexiones en: {data.opened}",
+            }
+        ],
+    },
+    {
+        "name": "Aviso de posible suplantación del router",
+        "on": "net.gateway_changed",
+        "do": [
+            {
+                "action": "notify.send",
+                "title": "Posible suplantación del router",
+                "message": "Otro equipo ({data.mac}) está usando la IP del router {data.ip}. Revisa tu red.",
+                "priority": "urgent",
+            }
+        ],
+    },
+    {
         "name": "Aviso de caída de Internet",
         "on": "net.down",
         "do": [{"action": "notify.send", "title": "Internet caído", "message": "{data.reason}"}],

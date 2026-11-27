@@ -19,6 +19,8 @@ from ..plugin import Plugin
 
 PROBE_PORTS = [22, 80, 443, 445, 554, 631, 1883, 3389, 8008, 9100, 62078]
 NAME_RETRY = 3600  # no reintentar DNS inverso fallido durante 1 h
+PORT_RECHECK = 6 * 3600  # cada cuánto se vuelven a mirar los puertos de un dispositivo (para avisar si abre uno nuevo)
+RECHECKS_PER_SWEEP = 4
 
 
 # Pistas por nombre de equipo (DHCP/mDNS). Son estimaciones: el tipo se muestra como "estimado".
@@ -137,7 +139,8 @@ class Discovery(Plugin):
         self.last_sweep: dict[str, Any] = {}
         self._lock = asyncio.Lock()
         self._no_name: dict[str, float] = {}
-        self._probed: set[str] = set()
+        self._port_checked: dict[str, float] = {}
+        self._budget = 0
         self._described: set[str] = set()
         self.app.actions.register("discovery.scan", self.scan_now, "Escanea la red ahora mismo", self.name)
         self._task = asyncio.create_task(self._loop())
@@ -210,6 +213,11 @@ class Discovery(Plugin):
             if friendly:
                 meta["friendly"] = friendly
         known = reg.devices.get(mac)
+        if ip == gateway and not known:
+            # otro equipo reclama la IP del router mientras el router de siempre sigue activo: señal típica de ARP spoofing
+            old = next((d for d in reg.devices.values() if d.kind == "router" and d.ip == gateway and d.online), None)
+            if old:
+                self.app.bus.publish("net.gateway_changed", {"ip": ip, "mac": mac, "previous": old.mac})
         # el nombre mDNS solo se usa si no hay otro: así no "baila" entre fuentes que no coinciden
         hostname = mdns.get("hostname") if mdns and not (known and known.hostname) else None
         dev = reg.observe(mac, ip=ip, hostname=hostname or None, source="arp",
@@ -217,10 +225,21 @@ class Discovery(Plugin):
         if dev and mdns and "mdns" not in dev.sources:
             dev.sources.append("mdns")
 
+    def _record_ports(self, mac: str, ip: str, ports: list[int]) -> None:
+        """Guarda los puertos y avisa si un dispositivo ya conocido abre uno que nunca había tenido abierto."""
+        reg = self.app.registry
+        dev = reg.devices.get(mac)
+        seen = set(dev.meta.get("ports_seen", [])) if dev else set()
+        new = sorted(set(ports) - seen)
+        reg.observe(mac, ip=ip, meta={"ports": ports, "ports_seen": sorted(seen | set(ports))})
+        if seen and new and dev:
+            self.app.bus.publish("device.ports_opened", {**dev.to_dict(), "opened": new})
+
     async def _enrich(self, found: dict[str, str], ssdp: dict) -> None:
         """Nombre por DNS inverso, ficha UPnP, puertos abiertos y tipo estimado (acotado por barrido)."""
         reg, now = self.app.registry, time.time()
         sem = asyncio.Semaphore(8)
+        self._budget = RECHECKS_PER_SWEEP
 
         async def one(ip: str, mac: str) -> None:
             dev = reg.devices.get(mac)
@@ -243,10 +262,14 @@ class Discovery(Plugin):
                             meta["friendly"] = info["name"]
                         reg.observe(mac, ip=ip, vendor=None if dev.vendor else info.get("manufacturer"),
                                     source="upnp", meta=meta)
-                if not dev.kind and mac not in self._probed and self.cfg.get("probe_ports", True):
-                    self._probed.add(mac)
+                checked = self._port_checked.get(mac)
+                recheck = checked is not None and now - checked > PORT_RECHECK and self._budget > 0
+                if self.cfg.get("probe_ports", True) and ((not dev.kind and checked is None) or recheck):
+                    if recheck:
+                        self._budget -= 1
+                    self._port_checked[mac] = now
                     ports = await self.probe.ports(ip, PROBE_PORTS)
-                    reg.observe(mac, ip=ip, meta={"ports": ports})
+                    self._record_ports(mac, ip, ports)
                 if not dev.kind:
                     kind = guess_kind(
                         dev.meta.get("ports", []), dev.vendor, dev.meta.get("ssdp", ""), dev.meta.get("services", []),

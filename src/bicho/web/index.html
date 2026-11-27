@@ -40,6 +40,16 @@
       <div id="wifi" class="muted">Cargando…</div>
     </section>
 
+    <section class="card" id="peopleCard">
+      <h2>En casa</h2>
+      <div id="people" class="muted">Cargando…</div>
+    </section>
+
+    <section class="card" id="scenesCard" hidden>
+      <h2>Escenas</h2>
+      <div id="scenes"></div>
+    </section>
+
     <section class="card wide">
       <h2>Dispositivos</h2>
       <table>
@@ -51,11 +61,23 @@
     <section class="card">
       <h2>Mensajes</h2>
       <form id="msgForm">
-        <select id="msgTo"><option value="">Todos los agentes</option></select>
+        <select id="msgTo" aria-label="Destinatario"></select>
         <input id="msgText" placeholder="Escribe un mensaje…" maxlength="500" required>
+        <label class="inline"><input type="checkbox" id="msgUrgent"> Urgente</label>
+        <label class="inline">en <input type="number" id="msgDelay" min="0" max="10080" value="0" aria-label="minutos de espera"> min</label>
         <button type="submit">Enviar</button>
       </form>
       <div id="agents" class="muted"></div>
+      <h3>Programados</h3>
+      <ul id="reminders" class="plain muted"></ul>
+      <h3>Historial</h3>
+      <ul id="msgLog" class="plain"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Resumen de la red</h2>
+      <pre id="digest" class="muted">Cargando…</pre>
+      <button id="digestBtn" class="ghost small">Actualizar</button>
     </section>
 
     <section class="card wide">
@@ -64,6 +86,17 @@
     </section>
   </main>
   <dialog id="detail"></dialog>
+  <dialog id="incoming">
+    <h2 id="inTitle"></h2>
+    <p id="inText"></p>
+    <form method="dialog"><button>Entendido</button></form>
+  </dialog>
+  <div id="ring" hidden>
+    <div>
+      <p id="ringTitle">🔔 Aquí estoy</p>
+      <button id="ringStop">Parar</button>
+    </div>
+  </div>
   <div id="toast" role="status"></div>
   <script src="/static/app.js"></script>
 </body>

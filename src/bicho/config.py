@@ -12,7 +12,8 @@ from typing import Any
 DEFAULTS: dict[str, Any] = {
     "server": {"host": "0.0.0.0", "port": 8787, "data_dir": "data", "tls_cert": "", "tls_key": ""},
     "plugins": {
-        "enabled": ["discovery", "presence", "health", "wol", "notify", "router", "agents", "scheduler"],
+        "enabled": ["discovery", "presence", "health", "wol", "notify", "router", "agents", "scheduler",
+                    "messaging", "history", "reminders", "scenes", "tools", "digest", "http"],
     },
     "discovery": {
         "interval": 60,
@@ -30,6 +31,7 @@ DEFAULTS: dict[str, Any] = {
     "notify": {},
     "presence": {"people": {}},
     "rules": [],
+    "scenes": [],
     "builtin_rules": True,
 }
 

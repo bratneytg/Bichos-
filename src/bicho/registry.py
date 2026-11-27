@@ -91,6 +91,31 @@ class Registry:
                 return d
         return None
 
+    def select(self, selector: str) -> list[Device]:
+        """Resuelve un selector a dispositivos. Admite listas separadas por comas:
+        `all`, `online`, `tag:niños`, `owner:Ana` (o `person:`), `kind:tv`, o un dispositivo (nombre, IP, MAC)."""
+        found: dict[str, Device] = {}
+        for part in (p.strip() for p in str(selector or "").split(",")):
+            if not part:
+                continue
+            key, _, val = part.partition(":")
+            key, low = key.strip().lower(), val.strip().lower()
+            if part.lower() in ("all", "todos"):
+                hits = list(self.devices.values())
+            elif part.lower() in ("online", "en-linea"):
+                hits = [d for d in self.devices.values() if d.online]
+            elif key in ("tag", "etiqueta") and low:
+                hits = [d for d in self.devices.values() if low in (t.lower() for t in d.tags)]
+            elif key in ("owner", "person", "persona") and low:
+                hits = [d for d in self.devices.values() if d.owner.lower() == low]
+            elif key == "kind" and low:
+                hits = [d for d in self.devices.values() if d.kind == low]
+            else:
+                dev = self.find(part)
+                hits = [dev] if dev else []
+            found.update({d.mac: d for d in hits})
+        return list(found.values())
+
     def by_ip(self, ip: str) -> Device | None:
         return next((d for d in self.devices.values() if d.ip == ip and d.online), None) or next(
             (d for d in self.devices.values() if d.ip == ip), None

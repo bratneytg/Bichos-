@@ -37,7 +37,7 @@ async def test_status_actions_rules(client, bicho):
     assert status["devices"]["total"] == 6 and status["plugins"]["router"] == "ok"
     names = {a["name"] for a in await (await client.get("/api/actions", headers=h)).json()}
     assert {"wifi.disable", "wol.wake", "agent.notify", "device.update", "discovery.scan"} <= names
-    assert len(await (await client.get("/api/rules", headers=h)).json()) == 3  # reglas incluidas
+    assert len(await (await client.get("/api/rules", headers=h)).json()) == 5  # reglas incluidas
 
 
 async def test_call_action_and_errors(client, bicho):
@@ -134,8 +134,9 @@ async def test_agent_links_to_known_device_by_ip(client, bicho):
 async def test_post_message_endpoint(client, bicho):
     ws = await agent_hello(client, bicho, "movil")
     r = await client.post("/api/messages", json={"text": "cena lista", "to": "movil"}, headers=auth(bicho))
-    assert (await r.json()) == {"delivered": 1}
-    assert (await ws.receive_json())["from"] == "dashboard"
+    body = await r.json()
+    assert body["delivered"] == [{"device": "movil", "via": ["agent"]}] and body["failed"] == []
+    assert await ws.receive_json() == {"type": "notify", "title": "Mensaje de Dashboard", "message": "cena lista"}
     assert (await client.post("/api/messages", json={}, headers=auth(bicho))).status == 400
     await ws.close()
 

@@ -60,6 +60,9 @@ class Agents(Plugin):
         a.register("agent.list", self.list, "Agentes conectados", self.name)
         a.register("agent.notify", self.notify, "Notificación en pantalla (to = nombre/id o vacío para todos)", self.name)
         a.register("agent.message", self.message, "Mensaje de texto a un agente o a todos", self.name)
+        a.register("agent.say", self.say, "Un agente lee un texto en voz alta", self.name)
+        a.register("agent.ring", self.ring, "Un agente emite un pitido para encontrarlo", self.name)
+        a.register("agent.clipboard", self.clipboard, "Copia un texto al portapapeles de un agente (si su dueño lo permite)", self.name)
         a.register("agent.command", self.command, "Ejecuta un comando permitido por el agente", self.name)
 
     async def stop(self) -> None:
@@ -103,6 +106,21 @@ class Agents(Plugin):
     async def message(self, text: str, to: str | None = None, sender: str = "bicho") -> dict:
         n = await self._send(self._targets(to), {"type": "message", "from": sender, "text": str(text)[:2000]})
         return {"delivered": n}
+
+    async def _capable(self, to: str, capability: str, payload: dict) -> dict:
+        targets = [c for c in self._targets(to) if capability in c.capabilities]
+        if not targets:
+            raise ActionError(f"ningún agente de {to!r} admite «{capability}» (¿versión antigua o sin permiso?)")
+        return {"delivered": await self._send(targets, payload)}
+
+    async def say(self, text: str, to: str | None = None) -> dict:
+        return await self._capable(to or "all", "say", {"type": "say", "text": str(text)[:500]})
+
+    async def ring(self, to: str | None = None, seconds: float = 10) -> dict:
+        return await self._capable(to or "all", "ring", {"type": "ring", "seconds": max(1.0, min(float(seconds), 60.0))})
+
+    async def clipboard(self, to: str, text: str) -> dict:
+        return await self._capable(to, "clipboard", {"type": "clipboard", "text": str(text)[:2000]})
 
     async def command(self, to: str, name: str, timeout: float = 15) -> dict:
         """Pide al agente ejecutar `name`; el agente solo ejecuta lo que su dueño permitió con --allow."""

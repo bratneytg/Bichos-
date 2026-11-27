@@ -39,6 +39,11 @@ class Actions:
     def has(self, name: str) -> bool:
         return name in self._actions
 
+    def accepts(self, name: str, param: str) -> bool:
+        """¿La acción existe y admite ese parámetro?"""
+        spec = self._actions.get(name)
+        return bool(spec) and param in inspect.signature(spec.fn).parameters
+
     def list(self) -> list[dict[str, Any]]:
         out = []
         for spec in sorted(self._actions.values(), key=lambda s: s.name):

@@ -9,7 +9,8 @@ data_dir = "data"       # base de datos y tokens (se crean solos)
 # tls_key  = "key.pem"
 
 [plugins]
-enabled = ["discovery", "presence", "health", "wol", "notify", "router", "agents", "scheduler"]
+enabled = ["discovery", "presence", "health", "wol", "notify", "router", "agents", "scheduler",
+           "messaging", "history", "reminders", "scenes", "tools", "digest", "http"]
 
 [discovery]
 interval = 60           # segundos entre barridos
@@ -25,6 +26,28 @@ kind = "none"           # fritzbox | mock | none
 # user = "bicho"
 # password = "${ROUTER_PASSWORD}"
 # networks = { main = [1, 2], guest = [3] }   # ids WLANConfiguration según tu modelo
+
+# Mensajes a móviles con la app ntfy (push aunque Bicho esté cerrado). Vincula cada móvil desde su ficha.
+# [messaging]
+# ntfy_url = "https://ntfy.sh"       # o tu servidor ntfy propio
+# ntfy_token = "${NTFY_TOKEN}"       # solo si tu servidor lo exige
+
+# Resumen diario de la red por los canales de notify
+# [digest]
+# at = "08:00"
+
+# Escenas: botones del dashboard que ejecutan varias acciones
+# [[scenes]]
+# name = "Hora de cenar"
+# icon = "🍽"
+# do = [
+#   { action = "message.send", to = "online", text = "¡A cenar!", priority = "high" },
+#   { action = "agent.say", to = "all", text = "La cena está lista" },
+# ]
+
+# Acciones HTTP (enchufes Tasmota/Shelly, WLED, Home Assistant...). Las URLs solo se leen de aquí.
+# [http.actions.luz_on]
+# url = "http://192.168.178.50/cm?cmnd=Power%20On"
 
 # Quién está en casa (nombres, IPs o MACs de los dispositivos de cada persona)
 # [presence.people]

@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS events (
     topic TEXT NOT NULL, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, mac TEXT NOT NULL, start REAL NOT NULL, end REAL);
+CREATE INDEX IF NOT EXISTS sessions_mac ON sessions(mac, start);
 """
 
 
@@ -120,6 +123,43 @@ class Store:
                 "INSERT INTO kv(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 (key, json.dumps(value)),
             )
+            self._db.commit()
+
+        await self._run(run)
+
+    # --- sesiones de conexión (historial por dispositivo) -----------------------
+    async def open_sessions(self) -> dict[str, float]:
+        def run():
+            return {r[0]: r[1] for r in self._db.execute("SELECT mac, start FROM sessions WHERE end IS NULL")}
+
+        return await self._run(run)
+
+    async def session_open(self, mac: str, start: float) -> None:
+        def run():
+            self._db.execute("INSERT INTO sessions(mac, start) VALUES(?, ?)", (mac, start))
+            self._db.commit()
+
+        await self._run(run)
+
+    async def session_close(self, mac: str, end: float) -> None:
+        def run():
+            self._db.execute("UPDATE sessions SET end=MAX(start, ?) WHERE mac=? AND end IS NULL", (end, mac))
+            self._db.commit()
+
+        await self._run(run)
+
+    async def sessions(self, mac: str, since: float) -> list[tuple[float, float | None]]:
+        """Sesiones que se solapan con [since, ahora], de la más antigua a la más reciente."""
+        def run():
+            cur = self._db.execute(
+                "SELECT start, end FROM sessions WHERE mac=? AND (end IS NULL OR end>=?) ORDER BY start", (mac, since))
+            return [(r[0], r[1]) for r in cur]
+
+        return await self._run(run)
+
+    async def prune_sessions(self, before: float) -> None:
+        def run():
+            self._db.execute("DELETE FROM sessions WHERE end IS NOT NULL AND end<?", (before,))
             self._db.commit()
 
         await self._run(run)

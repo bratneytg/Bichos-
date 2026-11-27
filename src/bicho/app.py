@@ -25,17 +25,18 @@ from .store import Store
 log = logging.getLogger("bicho")
 
 # Eventos frecuentes que no merece la pena guardar en el historial
-EPHEMERAL = ("net.health", "time.at.*", "discovery.sweep", "agent.telemetry", "action.called")
+EPHEMERAL = ("net.health", "time.at.*", "discovery.sweep", "agent.telemetry", "action.called", "screen.*")
 
 
 def load_tokens(data_dir: Path) -> dict[str, str]:
-    """Dos tokens: `admin` (API y dashboard) y `agent` (dispositivos). Mínimo privilegio."""
+    """Tres tokens: `admin` (API y dashboard), `agent` (dispositivos) y `hook` (solo puede disparar eventos
+    `hook.*` desde un móvil/atajo). Mínimo privilegio."""
     path = data_dir / "tokens.json"
     tokens: dict[str, str] = {}
     if path.exists():
         tokens = json.loads(path.read_text())
     changed = False
-    for role in ("admin", "agent"):
+    for role in ("admin", "agent", "hook"):
         env = os.environ.get(f"BICHO_{role.upper()}_TOKEN")
         if env:
             tokens[role] = env
@@ -64,6 +65,7 @@ class Bicho:
         self.registry = Registry(self.bus, self.store)
         self.actions = Actions(self.bus)
         self.rules = RulesEngine(self)
+        self.screens: dict[int, str] = {}  # dashboards abiertos (id de conexión -> IP)
         self.services: dict[str, Any] = {}  # servicios compartidos entre plugins (p. ej. "agents")
         self.plugins: dict[str, Plugin] = {}
         self.plugin_state: dict[str, str] = {}
@@ -171,6 +173,25 @@ class Bicho:
                 raise ActionError(str(exc)) from None
             return {"forgotten": device}
 
+        async def group_run(selector: str, action: str = "", params: dict | None = None, action_name: str = "") -> dict:
+            """Ejecuta una acción sobre varios dispositivos a la vez (selector: tag:niños, owner:Ana, online, kind:tv...).
+            En reglas y escenas, donde `action` ya nombra el paso, usa `action_name`."""
+            action = action_name or action
+            if action == "group.run" or not self.actions.accepts(action, "device"):
+                raise ActionError(f"{action} no se puede aplicar a dispositivos")
+            devs = reg.select(selector)
+            if not devs:
+                raise ActionError(f"ningún dispositivo coincide con {selector!r}")
+            results = []
+            for dev in devs[:50]:
+                try:
+                    await self.actions.call(action, **{**(params or {}), "device": dev.mac})
+                    results.append({"device": dev.display_name, "ok": True})
+                except Exception as exc:
+                    results.append({"device": dev.display_name, "ok": False, "error": str(exc)})
+            return {"results": results, "ok": sum(r["ok"] for r in results), "failed": sum(not r["ok"] for r in results)}
+
+        self.actions.register("group.run", group_run)
         self.actions.register("device.list", device_list)
         self.actions.register("device.update", device_update)
         self.actions.register("device.forget", device_forget)

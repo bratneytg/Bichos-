@@ -11,7 +11,8 @@ def make_config(tmp_path, **overrides):
     cfg["server"]["data_dir"] = str(tmp_path)
     cfg["discovery"]["simulate"] = True
     cfg["discovery"]["interval"] = 3600  # los tests lanzan el barrido a mano
-    cfg["plugins"]["enabled"] = ["discovery", "presence", "wol", "notify", "router", "agents"]
+    cfg["plugins"]["enabled"] = ["discovery", "presence", "wol", "notify", "router", "agents",
+                                 "messaging", "history", "reminders", "scenes", "tools", "digest", "http"]
     cfg["router"] = {"kind": "mock", "poll_interval": 3600}
     for key, value in overrides.items():
         cfg[key] = value

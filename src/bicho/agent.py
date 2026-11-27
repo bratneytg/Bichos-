@@ -57,6 +57,69 @@ def notify_desktop(title: str, message: str) -> None:
     print(f"[bicho] {title}: {message}", flush=True)
 
 
+def _quiet(*cmd: str, stdin: bytes | None = None, env: dict | None = None) -> bool:
+    """Lanza un programa sin shell. Con `stdin`, espera a que termine y devuelve si tuvo éxito."""
+    import subprocess
+
+    try:
+        if stdin is None:
+            subprocess.Popen(list(cmd), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        return subprocess.run(list(cmd), input=stdin, env=env, capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def speak(text: str) -> bool:
+    """Lee el texto en voz alta con lo que tenga el sistema. El texto va por variable de entorno o
+    argumento, nunca dentro de un comando de shell."""
+    text = text[:500]
+    env = {**os.environ, "BICHO_T": text}
+    system = platform.system()
+    if system == "Windows":
+        ps = ("Add-Type -AssemblyName System.Speech;"
+              "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;$s.Speak($env:BICHO_T)")
+        return _quiet("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps, env=env)
+    if system == "Darwin":
+        return _quiet("say", "--", text)
+    for tool in (("spd-say", "--"), ("espeak-ng", "--"), ("espeak", "--"), ("termux-tts-speak",)):
+        if shutil.which(tool[0]):
+            return _quiet(*tool, text)
+    return False
+
+
+def ring(seconds: float) -> bool:
+    """Pitido repetido durante `seconds` s (máx. 60) para encontrar el equipo."""
+    seconds = max(1.0, min(float(seconds), 60.0))
+    system = platform.system()
+    if system == "Windows":
+        ps = "1..[int]$env:BICHO_N | ForEach-Object { [console]::beep(1000,400); Start-Sleep -Milliseconds 300 }"
+        return _quiet("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps,
+                      env={**os.environ, "BICHO_N": str(int(seconds * 1.4))})
+    if system == "Darwin":
+        return _quiet("osascript", "-e", f"repeat {int(seconds)} times\nbeep\ndelay 1\nend repeat")
+    if shutil.which("termux-vibrate"):
+        _quiet("termux-vibrate", "-d", str(int(seconds * 1000)))
+    if shutil.which("paplay") and os.path.exists("/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga"):
+        return _quiet("sh", "-c", f'for i in $(seq 1 {int(seconds // 2) or 1}); do paplay /usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga; done')
+    print("\a", end="", flush=True)  # campanilla de la terminal
+    return True
+
+
+def set_clipboard(text: str) -> bool:
+    text = text[:2000]
+    data = text.encode()
+    system = platform.system()
+    if system == "Windows":
+        return _quiet("powershell", "-NoProfile", "-Command", "$input | Set-Clipboard", stdin=data)
+    if system == "Darwin":
+        return _quiet("pbcopy", stdin=data)
+    for tool in (("wl-copy",), ("xclip", "-selection", "clipboard"), ("xsel", "-b", "-i"), ("termux-clipboard-set",)):
+        if shutil.which(tool[0]):
+            return _quiet(*tool, stdin=data)
+    return False
+
+
 def telemetry() -> dict:
     data: dict = {"platform": platform.platform()[:60]}
     try:
@@ -97,7 +160,8 @@ async def session(args, allow: dict[str, str], ssl_ctx) -> None:
         async with http.ws_connect(args.server, ssl=ssl_ctx, heartbeat=30, max_msg_size=64 * 1024) as ws:
             await ws.send_json({
                 "type": "hello", "token": args.token, "id": args.id, "name": args.name,
-                "platform": platform.system(), "capabilities": ["notify", "message", *(f"cmd:{k}" for k in allow)],
+                "platform": platform.system(), "capabilities": ["notify", "message", "say", "ring", *(["clipboard"] if args.allow_clipboard else []),
+                                 *(f"cmd:{k}" for k in allow)],
             })
             reply = await ws.receive_json(timeout=15)
             if reply.get("type") != "welcome":
@@ -131,6 +195,12 @@ async def session(args, allow: dict[str, str], ssl_ctx) -> None:
                     elif kind == "message":
                         text = f"{data.get('from', '?')}: {data.get('text', '')}"
                         notify_desktop("Mensaje", text)
+                    elif kind == "say":
+                        await asyncio.to_thread(speak, str(data.get("text", "")))
+                    elif kind == "ring":
+                        await asyncio.to_thread(ring, float(data.get("seconds", 10) or 10))
+                    elif kind == "clipboard" and args.allow_clipboard:
+                        await asyncio.to_thread(set_clipboard, str(data.get("text", "")))
                     elif kind == "command":
                         name = str(data.get("name", ""))
                         if name in allow:
@@ -164,6 +234,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--name", default=socket.gethostname())
     p.add_argument("--id", default=socket.gethostname().lower(), help="identificador estable de este equipo")
     p.add_argument("--allow", action="append", default=[], metavar="NOMBRE=COMANDO", help="comando que el hub puede pedir")
+    p.add_argument("--allow-clipboard", action="store_true",
+                   help="deja que el hub copie texto a este portapapeles (desactivado por defecto: podría pisar lo que copiaste)")
     p.add_argument("--chat", action="store_true", help="escribe líneas para enviarlas al hub ('@nombre texto' para otro agente)")
     p.add_argument("--cafile", help="certificado de la CA del hub (si usas TLS autofirmado)")
     args = p.parse_args(argv)

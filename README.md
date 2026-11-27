@@ -9,6 +9,11 @@ Servicio doméstico que vive en tu wifi y te da **control, comunicación e inter
 | **Descubrimiento** | Detecta todos los dispositivos de la red (ARP + mDNS/Bonjour + UPnP + DNS + puertos), sin depender de que respondan a ping. Para cada uno reúne nombre, modelo, fabricante, servicios y un tipo estimado (cámara, impresora, TV, iPhone...), y marca cuál eres tú. Ver [`docs/IDENTIFICAR.md`](docs/IDENTIFICAR.md). |
 | **Seguridad** | Primer escaneo = línea base de confianza. Cualquier dispositivo nuevo y desconocido dispara un aviso. Cortar el acceso a Internet de un dispositivo con un clic. |
 | **Wifi / router** | Encender y apagar redes (2.4/5 GHz, invitados), listar clientes, reiniciar. Adaptador **Fritz!Box (TR-064)** incluido; adaptadores intercambiables para otros routers. |
+| **Mensajes** | Envía un mensaje a un móvil, PC o grupo (`tag:niños`, `owner:Ana`, `online`...). Entrega inteligente: prueba el **agente**, el **dashboard abierto** en ese aparato (ventana, vibración y sonido) y **ntfy** (push con la app cerrada). También **encontrar mi móvil** (sirena), **recordatorios** programados y repetibles, y imprimir un aviso en la impresora de red. Ver [`docs/FUNCIONES.md`](docs/FUNCIONES.md). |
+| **Escenas y grupos** | Botones que lanzan varias acciones (`[[scenes]]`), acciones sobre grupos de dispositivos (`group.run`) y acciones HTTP configurables para enchufes, luces o Home Assistant. |
+| **Historial** | Cuándo se conectó cada dispositivo, % de disponibilidad y a qué horas suele estar. Resumen diario de la red. |
+| **Herramientas** | Ping, puertos abiertos y DNS desde el dashboard. Avisa si un dispositivo abre un puerto nuevo o si alguien se hace pasar por el router. |
+| **Webhooks** | `POST /hook/<nombre>` con un token propio: lanza reglas desde un atajo del móvil, Tasker, IFTTT o un script. |
 | **Comunicación** | Los **agentes** (`bicho-agent`) se instalan en PCs/móviles: reciben notificaciones y mensajes del hub, se hablan entre sí, envían telemetría y ejecutan *solo* comandos que tú permitas. |
 | **Presencia** | Quién está en casa según sus dispositivos: eventos `person.arrived`, `person.left`, `home.empty`. |
 | **Salud de la conexión** | Latencia y pérdida, y distingue "falla el router" de "el router va pero el operador está caído". Avisa por red local aunque no haya Internet. |
@@ -74,7 +79,7 @@ where = ["data.owner == Ana", "time between 00:00-06:00"]
 do = [{ action = "notify.send", title = "Actividad nocturna", message = "{data.display_name} se conectó" }]
 ```
 
-Condiciones: `==  !=  >  <  >=  <=  in  not in  contains  exists  missing` y `time between HH:MM-HH:MM`. Plantillas `{data.campo}`. Las reglas incluidas por defecto avisan de dispositivos desconocidos y de caídas de Internet. Catálogo completo de acciones y eventos: `GET /api/actions`, y `docs/PLUGINS.md`.
+Condiciones: `==  !=  >  <  >=  <=  in  not in  contains  exists  missing` y `time between HH:MM-HH:MM`. Plantillas `{data.campo}`. Las reglas incluidas por defecto avisan de dispositivos desconocidos y de caídas de Internet. Ejemplos de reglas con mensajes en [`docs/FUNCIONES.md`](docs/FUNCIONES.md). Catálogo completo de acciones y eventos: `GET /api/actions`, y `docs/PLUGINS.md`.
 
 ## Arquitectura (y por qué escala)
 
@@ -98,6 +103,7 @@ Condiciones: `==  !=  >  <  >=  <=  in  not in  contains  exists  missing` y `ti
 Controla tu red, así que el diseño parte de ahí:
 * Todo `/api` y `/ws` exige un **token de administración**; los agentes usan **otro token** sin acceso a la API. Comparación en tiempo constante, tokens aleatorios de 256 bits en `data/tokens.json`.
 * Por defecto escucha en la red local **sin cifrar (HTTP)**. En redes con invitados o dispositivos poco fiables activa TLS (`tls_cert`/`tls_key`). **No lo expongas a Internet** (nada de reenviar el puerto).
+* El token de **webhooks** es distinto y solo puede lanzar eventos `hook.*` (con límite de 30 por minuto); nunca abre la API. El portapapeles de un agente solo se puede escribir si su dueño arranca con `--allow-clipboard`.
 * Los agentes **nunca ejecutan texto libre**: solo comandos con nombre que el dueño del equipo permitió con `--allow`.
 * Las URLs de notificación salen únicamente de la configuración (no de la API) para evitar SSRF; reiniciar el router exige `confirm=true`.
 * El dashboard escapa todo lo que llega de la red (cualquiera en tu wifi puede ponerle a su móvil un nombre malicioso) y usa una CSP estricta.
@@ -110,7 +116,9 @@ Controla tu red, así que el diseño parte de ahí:
 * La lista de fabricantes incluida es mínima; el instalador y `bicho oui-update` descargan la oficial (esa descarga no se ha podido probar desde el entorno de desarrollo).
 * La identificación por mDNS y UPnP se probó con paquetes fabricados y una red simulada, no con aparatos reales; el tipo mostrado es una estimación y los nombres que anuncian los dispositivos no están verificados.
 * Las notificaciones nativas del agente (Windows, macOS, Linux, Termux) no se han probado en ningún sistema real; lo verificado es la recepción y el aviso por consola.
-* El dashboard y la instalación como app no se han probado en un navegador ni en un móvil reales (sí la sintaxis del JS, los archivos PWA que sirve la API y el HTTPS con la CA local).
+* El dashboard se probó con un Chrome de escritorio automatizado (carga, ficha, mensajes en pantalla, sirena, escenas); **no** en un móvil real ni la instalación como app. Los avisos del navegador y el service worker necesitan HTTPS; sin él, los mensajes siguen apareciendo dentro de la app abierta.
+* Mensajes por ntfy, impresión en red y la voz, el pitido y el portapapeles de los agentes se probaron con servidores y programas simulados, no con un móvil con ntfy, una impresora o un PC reales. La sirena del dashboard solo suena si el navegador permite audio (suele exigir haber tocado la página antes).
+* Un mensaje a la "pantalla" de un dispositivo se reconoce por su IP: detrás de un proxy inverso todos los navegadores parecen venir de la IP del proxy.
 * El instalador se probó en un Linux de pruebas con `apt`/`systemctl` simulados, no en Ubuntu 26.04.
 
 ## Desarrollo
